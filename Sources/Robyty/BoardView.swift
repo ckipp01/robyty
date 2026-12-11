@@ -12,6 +12,7 @@ private let amber = Color(hex: 0xFFA066)    // surimiOrange
 private let rust = Color(hex: 0xC34043)     // autumnRed
 private let moss = Color(hex: 0x98BB6C)     // springGreen
 private let inkDeep = Color(hex: 0x16161D)  // sumiInk0
+private let frost = Color(hex: 0x7E9CD8)    // crystalBlue
 
 private extension Color {
     init(hex: Int) {
@@ -33,7 +34,7 @@ struct BoardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.tab != .overview, !store.isSettings {
+            if store.tab != .overview, store.tab != .ice, !store.isSettings {
                 progressStrip
             }
             cap
@@ -66,7 +67,7 @@ struct BoardView: View {
             }
         }
         .onChange(of: store.tab) { _, tab in
-            if tab == .today || tab == .tomorrow { focusDraft() }
+            if tab == .today || tab == .tomorrow || tab == .ice { focusDraft() }
             else { inputFocused = false }
         }
         .onChange(of: store.isSettings) { wasShowing, showing in
@@ -106,6 +107,8 @@ struct BoardView: View {
                     .foregroundStyle(store.tab == .today && !store.isSettings && !store.isClosing ? ink : inkMuted)
                 Button("tomorrow") { store.showTomorrow() }
                     .foregroundStyle(store.tab == .tomorrow && !store.isSettings ? ink : inkMuted)
+                Button("ice") { store.showIce() }
+                    .foregroundStyle(store.tab == .ice && !store.isSettings ? ink : inkMuted)
                 Button("overview") { store.showOverview() }
                     .foregroundStyle(store.tab == .overview && !store.isSettings ? ink : inkMuted)
                 Button("settings") { store.showSettings() }
@@ -224,11 +227,19 @@ struct BoardView: View {
     }
 
     private var emptyHint: some View {
-        Text(store.tab == .tomorrow ? "nothing for tomorrow" : "nothing on the plate")
+        Text(emptyText)
             .font(.system(size: 12))
             .foregroundStyle(inkMuted.opacity(0.7))
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+    }
+
+    private var emptyText: String {
+        switch store.tab {
+        case .tomorrow: "nothing for tomorrow"
+        case .ice: "nothing on ice"
+        default: "nothing on the plate"
+        }
     }
 
     private var itemList: some View {
@@ -238,7 +249,8 @@ struct BoardView: View {
                     ItemRow(
                         item: item,
                         hovered: hoveredID == item.id,
-                        lastDay: store.isLastDay(item),
+                        lastDay: store.tab != .ice && store.isLastDay(item),
+                        onShift: shiftAction(item),
                         onComplete: { store.complete(item.id, note: $0) },
                         onReopen: { store.reopen(item.id) },
                         onRename: { store.rename(item.id, to: $0) },
@@ -261,6 +273,7 @@ struct BoardView: View {
                         item: item,
                         hovered: hoveredID == item.id,
                         lastDay: false,
+                        onShift: nil,
                         onComplete: { store.complete(item.id, note: $0) },
                         onReopen: { store.reopen(item.id) },
                         onRename: { store.rename(item.id, to: $0) },
@@ -274,6 +287,15 @@ struct BoardView: View {
             }
         }
         .frame(maxHeight: 360)
+    }
+
+    /// Hover action that moves an item between the live board and ice.
+    private func shiftAction(_ item: Item) -> ItemRow.Shift? {
+        switch store.tab {
+        case .today, .tomorrow: .init(symbol: "snowflake", help: "Put on ice", action: { store.freeze(item.id) })
+        case .ice: .init(symbol: "arrow.up", help: "Back to today", action: { store.thaw(item.id) })
+        case .overview: nil
+        }
     }
 
     private var footer: some View {
@@ -300,6 +322,9 @@ struct BoardView: View {
 
     private var footerCount: String {
         let n = store.visibleOpen.count
+        if store.tab == .ice {
+            return n == 0 ? "" : "\(n) on ice"
+        }
         if store.tab == .tomorrow {
             if n == 0 { return store.visibleDone.isEmpty ? "" : "ready for morning" }
             return n == 1 ? "1 for tomorrow" : "\(n) for tomorrow"
@@ -339,6 +364,7 @@ struct BoardView: View {
                             ),
                             onKeep: { store.choose(id: item.id, .keep) },
                             onDrop: { store.choose(id: item.id, .drop) },
+                            onIce: { store.choose(id: item.id, .ice) },
                             onLayout: { store.relayout() }
                         )
                     }
@@ -478,6 +504,7 @@ private struct ItemRow: View {
     let item: Item
     var hovered: Bool
     var lastDay: Bool
+    var onShift: Shift?
     var onComplete: (String) -> Void
     var onReopen: () -> Void
     var onRename: (String) -> Void
@@ -495,6 +522,12 @@ private struct ItemRow: View {
     @FocusState private var fieldFocused: Bool
     @FocusState private var contextFocused: Bool
     @FocusState private var noteFocused: Bool
+
+    struct Shift {
+        let symbol: String
+        let help: String
+        let action: () -> Void
+    }
 
     private enum Capture {
         case complete
@@ -580,11 +613,17 @@ private struct ItemRow: View {
                 }
             }
 
+            if hovered, !editing, !editingContext, item.isOpen, let shift = onShift {
+                Button(action: shift.action) {
+                    RowGlyph(symbol: shift.symbol, tint: frost)
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help(shift.help)
+            }
             if hovered, !editing, !editingContext {
                 Button(action: beginDismiss) {
-                    Text("×")
-                        .font(.system(size: 13))
-                        .foregroundStyle(inkMuted)
+                    RowGlyph(symbol: "xmark", tint: inkMuted)
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -724,6 +763,21 @@ private struct ItemRow: View {
     }
 }
 
+/// Hover action icon on an item row. Fixed box the height of the item's first
+/// text line, so every icon sits centered on that line whatever its glyph.
+private struct RowGlyph: View {
+    let symbol: String
+    var tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: 16, height: 17)
+            .contentShape(Rectangle())
+    }
+}
+
 private struct CloseRow: View {
     let item: Item
     var choice: CloseChoice?
@@ -731,6 +785,7 @@ private struct CloseRow: View {
     @Binding var note: String
     var onKeep: () -> Void
     var onDrop: () -> Void
+    var onIce: () -> Void
     var onLayout: () -> Void
 
     var body: some View {
@@ -752,14 +807,16 @@ private struct CloseRow: View {
                 HStack(spacing: 8) {
                     ChoiceChip(title: "keep", active: choice == .keep, tint: amber, action: onKeep)
                     ChoiceChip(title: "drop", active: choice == .drop, tint: rust, action: onDrop)
+                    ChoiceChip(title: "ice", active: choice == .ice, tint: frost, action: onIce)
                     Spacer()
                 }
             } else {
-                Text("last day. drop only.")
+                Text("last day. drop or ice.")
                     .font(.system(size: 11))
                     .foregroundStyle(inkMuted)
                 HStack(spacing: 8) {
                     ChoiceChip(title: "drop", active: choice == .drop, tint: rust, action: onDrop)
+                    ChoiceChip(title: "ice", active: choice == .ice, tint: frost, action: onIce)
                     Spacer()
                 }
             }

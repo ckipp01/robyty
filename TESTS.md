@@ -96,6 +96,11 @@ board day — pass `skipWeekends: false` to `Harness.fresh` to test that mode.
   does not unstick a choice; Friday mixed keep/drop/carried then Monday pickup;
   drop rest, keep all, cancel, tab abandon, empty close, dismiss-during-close
 - Last-day leftovers cannot be kept
+- Ice: freeze from today/tomorrow (resets `nights`), iced items never age,
+  expire, or get archived across rollover and close; ice-tab add/rename/context/drop;
+  thaw returns to today with a fresh stay (`thawed_at`, so an old item isn't
+  re-aged from `created_at`); completing from ice counts as done today;
+  `ice` close choice parks even last-day items; missing `iced` key decodes empty
 - Context survives Friday → Monday carry
 - Overview counts Mon–Fri only when skip weekends is on; counts every archived
   day, including Saturday/Sunday, when it is off
