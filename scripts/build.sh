@@ -11,6 +11,24 @@ LOG_DIR="${HOME}/Library/Logs/Robyty"
 
 echo "→ Building Robyty (release)"
 cd "${REPO}"
+
+# Command Line Tools (no Xcode) ship without the SwiftUI macro plugin. On the
+# macOS 27 SDK, @State is a macro and fails to expand there, so fall back to
+# the newest macOS 26 SDK, where it is still a plain property wrapper.
+# Xcode users, or anyone setting SDKROOT themselves, are left alone.
+DEV_DIR="$(xcode-select -p)"
+if [[ -z "${SDKROOT:-}" && "${DEV_DIR}" == *CommandLineTools* ]] \
+  && [[ -z "$(find "${DEV_DIR}" -name 'libSwiftUIMacros*' -print -quit 2>/dev/null)" ]]; then
+  FALLBACK_SDK="$(ls -d "${DEV_DIR}"/SDKs/MacOSX26.*.sdk 2>/dev/null | sort -V | tail -1)"
+  if [[ -n "${FALLBACK_SDK}" ]]; then
+    echo "  (no SwiftUI macro plugin; building against ${FALLBACK_SDK:t})"
+    export SDKROOT="${FALLBACK_SDK}"
+  else
+    echo "Command Line Tools lack the SwiftUI macro plugin and no macOS 26 SDK is installed." >&2
+    echo "Install Xcode, or set SDKROOT to a macOS 26 SDK." >&2
+    exit 1
+  fi
+fi
 swift build -c release --product Robyty
 
 BIN="${REPO}/.build/release/Robyty"

@@ -9,6 +9,8 @@ read it directly.
 
 - macOS 14+
 - Swift 6 toolchain (Xcode Command Line Tools is enough — see [Development](#development))
+  With Command Line Tools only, `build.sh` builds against the macOS 26 SDK,
+  because the macOS 27 SDK needs the SwiftUI macro plugin that only Xcode ships.
 
 ## Install
 
