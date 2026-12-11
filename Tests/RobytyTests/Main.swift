@@ -11,6 +11,7 @@ enum RobytyTestRunner {
         CloseTests.run()
         SettingsTests.run()
         ReloadTests.run()
+        IceTests.run()
         T.summaryAndExit()
     }
 

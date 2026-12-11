@@ -5,6 +5,7 @@ import UserNotifications
 public enum BoardTab {
     case today
     case tomorrow
+    case ice
     case overview
 }
 
@@ -29,6 +30,7 @@ public final class Store {
     public var openItems: [Item] { state.open }
     public var doneItems: [Item] { state.done }
     public var pendingItems: [Item] { state.pending }
+    public var icedItems: [Item] { state.iced }
     public var canFinishClose: Bool {
         isClosing && !openItems.isEmpty && openItems.allSatisfy { choices[$0.id] != nil }
     }
@@ -66,6 +68,7 @@ public final class Store {
         switch tab {
         case .today: state.open
         case .tomorrow: state.pending.filter(\.isOpen)
+        case .ice: state.iced
         case .overview: []
         }
     }
@@ -74,14 +77,15 @@ public final class Store {
         switch tab {
         case .today: state.done
         case .tomorrow: state.pending.filter { !$0.isOpen }
-        case .overview: []
+        case .ice, .overview: []
         }
     }
 
     public var visibleIsEmpty: Bool { visibleOpen.isEmpty && visibleDone.isEmpty }
 
     public var progressDone: Int { visibleDone.count }
-    public var progressTotal: Int { visibleOpen.count + visibleDone.count }
+    /// Ice has no "done" state, so it shows no progress (like overview).
+    public var progressTotal: Int { tab == .ice ? 0 : visibleOpen.count + visibleDone.count }
     public var progressFraction: Double {
         guard progressTotal > 0 else { return 0 }
         return Double(progressDone) / Double(progressTotal)
@@ -98,6 +102,8 @@ public final class Store {
             return BoardDate.weekdayLabel(today)
         case .tomorrow:
             return BoardDate.weekdayLabel(BoardDate.nextWeekdayStamp(after: today, skipWeekends: state.skipWeekends))
+        case .ice:
+            return "on ice"
         case .overview:
             return overview.vsLastLabel
         }
@@ -115,6 +121,16 @@ public final class Store {
 
     public func showTomorrow() {
         tab = .tomorrow
+        isClosing = false
+        isSettings = false
+        choices = [:]
+        dropNotes = [:]
+        escapeLocked = false
+        relayout()
+    }
+
+    public func showIce() {
+        tab = .ice
         isClosing = false
         isSettings = false
         choices = [:]
@@ -203,11 +219,7 @@ public final class Store {
         choices = [:]
         dropNotes = [:]
         escapeLocked = false
-        if tab == .tomorrow {
-            state.pending.append(.make(text, now: now()))
-        } else {
-            state.items.append(.make(text, now: now()))
-        }
+        state[keyPath: listKey].append(.make(text, now: now()))
         draft = ""
         persist()
     }
@@ -218,7 +230,15 @@ public final class Store {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         item.doneAt = now()
         item.note = trimmed.isEmpty ? nil : trimmed
-        write(item)
+        if tab == .ice {
+            // Ice has no done list: finishing an iced item counts as done today.
+            rolloverIfNeeded()
+            tab = .ice
+            state.iced.removeAll { $0.id == item.id }
+            state.items.append(item)
+        } else {
+            write(item)
+        }
         persist()
     }
 
@@ -239,9 +259,10 @@ public final class Store {
 
     public func dismiss(_ id: String, note: String = "") {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        if tab == .tomorrow {
-            guard let i = state.pending.firstIndex(where: { $0.id == id }) else { return }
-            var item = state.pending.remove(at: i)
+        if tab != .today {
+            let key = listKey
+            guard let i = state[keyPath: key].firstIndex(where: { $0.id == id }) else { return }
+            var item = state[keyPath: key].remove(at: i)
             item.note = trimmed.isEmpty ? nil : trimmed
             state.dismissed.append(item)
         } else {
@@ -263,32 +284,63 @@ public final class Store {
         dismiss(id, note: "")
     }
 
+    /// Moves an item from the current tab (today or tomorrow) onto ice. It
+    /// stops ageing and never expires until it's thawed or dropped.
+    public func freeze(_ id: String) {
+        guard tab == .today || tab == .tomorrow else { return }
+        let key = listKey
+        guard let i = state[keyPath: key].firstIndex(where: { $0.id == id }) else { return }
+        guard state[keyPath: key][i].isOpen else { return }
+        let item = state[keyPath: key].remove(at: i)
+        state.iced.append(iced(item))
+        choices[id] = nil
+        dropNotes[id] = nil
+        if tab == .today, isClosing, openItems.isEmpty {
+            commitClose(kind: CloseKind.manual)
+            return
+        }
+        persist()
+    }
+
+    /// Brings an iced item back to today with a fresh stay.
+    public func thaw(_ id: String) {
+        guard let i = state.iced.firstIndex(where: { $0.id == id }) else { return }
+        rolloverIfNeeded()
+        let keepTab = tab
+        var item = state.iced.remove(at: i)
+        item.nights = 0
+        item.thawedAt = now()
+        state.items.append(item)
+        tab = keepTab
+        persist()
+    }
+
+    private func iced(_ item: Item) -> Item {
+        var copy = item
+        copy.doneAt = nil
+        copy.note = nil
+        copy.nights = 0
+        return copy
+    }
+
     public func rename(_ id: String, to raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
             remove(id)
             return
         }
-        if tab == .tomorrow {
-            guard let i = state.pending.firstIndex(where: { $0.id == id }) else { return }
-            state.pending[i].text = text
-        } else {
-            guard let i = state.items.firstIndex(where: { $0.id == id }) else { return }
-            state.items[i].text = text
-        }
+        let key = listKey
+        guard let i = state[keyPath: key].firstIndex(where: { $0.id == id }) else { return }
+        state[keyPath: key][i].text = text
         persist()
     }
 
     public func setContext(_ id: String, to raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let value: String? = text.isEmpty ? nil : text
-        if tab == .tomorrow {
-            guard let i = state.pending.firstIndex(where: { $0.id == id }) else { return }
-            state.pending[i].context = value
-        } else {
-            guard let i = state.items.firstIndex(where: { $0.id == id }) else { return }
-            state.items[i].context = value
-        }
+        let key = listKey
+        guard let i = state[keyPath: key].firstIndex(where: { $0.id == id }) else { return }
+        state[keyPath: key][i].context = value
         persist()
     }
 
@@ -416,7 +468,8 @@ public final class Store {
             date: nextDate,
             stayDays: state.stayDays,
             skipWeekends: state.skipWeekends,
-            items: incoming
+            items: incoming,
+            iced: state.iced
         )
         return dropped
     }
@@ -426,8 +479,11 @@ public final class Store {
         let completed = state.done
         var carried: [Item] = []
         var dropped: [Item] = []
+        var iced = state.iced
         for item in state.open {
             switch choices[item.id] ?? .drop {
+            case .ice:
+                iced.append(self.iced(item))
             case .keep:
                 var next = item
                 next.doneAt = nil
@@ -453,7 +509,8 @@ public final class Store {
             stayDays: state.stayDays,
             skipWeekends: state.skipWeekends,
             items: [],
-            pending: pending
+            pending: pending,
+            iced: iced
         )
         tab = .today
         isClosing = false
@@ -509,7 +566,8 @@ public final class Store {
         let today = state.date
         var changed = false
         for i in state.items.indices {
-            let created = BoardDate.stamp(state.items[i].createdAt)
+            let item = state.items[i]
+            let created = BoardDate.stamp(item.thawedAt ?? item.createdAt)
             let elapsed = BoardDate.weekdaySteps(from: created, to: today, skipWeekends: state.skipWeekends)
             if elapsed > state.items[i].nights {
                 state.items[i].nights = elapsed
@@ -519,21 +577,23 @@ public final class Store {
         if changed { persist() }
     }
 
-    private func item(_ id: String) -> Item? {
-        if tab == .tomorrow {
-            return state.pending.first(where: { $0.id == id })
+    /// The list the current tab edits. Overview has none; it falls back to today.
+    private var listKey: WritableKeyPath<BoardState, [Item]> {
+        switch tab {
+        case .tomorrow: \.pending
+        case .ice: \.iced
+        case .today, .overview: \.items
         }
-        return state.items.first(where: { $0.id == id })
+    }
+
+    private func item(_ id: String) -> Item? {
+        state[keyPath: listKey].first(where: { $0.id == id })
     }
 
     private func write(_ item: Item) {
-        if tab == .tomorrow {
-            guard let i = state.pending.firstIndex(where: { $0.id == item.id }) else { return }
-            state.pending[i] = item
-        } else {
-            guard let i = state.items.firstIndex(where: { $0.id == item.id }) else { return }
-            state.items[i] = item
-        }
+        let key = listKey
+        guard let i = state[keyPath: key].firstIndex(where: { $0.id == item.id }) else { return }
+        state[keyPath: key][i] = item
     }
 
     private func persist() {

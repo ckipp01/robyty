@@ -12,6 +12,9 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var nights: Int
     public var note: String?
     public var context: String?
+    /// When the item last came back from ice. Ageing counts from here instead
+    /// of `createdAt`, so a long-iced item doesn't return already expired.
+    public var thawedAt: Date?
 
     public var isOpen: Bool { doneAt == nil }
 
@@ -24,6 +27,7 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
         case createdAt = "created_at"
         case doneAt = "done_at"
         case nights, carried, note, context
+        case thawedAt = "thawed_at"
     }
 
     public init(
@@ -33,7 +37,8 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
         doneAt: Date? = nil,
         nights: Int = 0,
         note: String? = nil,
-        context: String? = nil
+        context: String? = nil,
+        thawedAt: Date? = nil
     ) {
         self.id = id
         self.text = text
@@ -42,6 +47,7 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.nights = max(nights, 0)
         self.note = note
         self.context = context
+        self.thawedAt = thawedAt
     }
 
     public static func make(_ text: String, now: Date = Date()) -> Item {
@@ -69,6 +75,7 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
         let rawContext = try c.decodeIfPresent(String.self, forKey: .context)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         context = (rawContext?.isEmpty == false) ? rawContext : nil
+        thawedAt = try c.decodeIfPresent(Date.self, forKey: .thawedAt)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -86,6 +93,7 @@ public struct Item: Codable, Identifiable, Equatable, Hashable, Sendable {
         if let context, !context.isEmpty {
             try c.encode(context, forKey: .context)
         }
+        try c.encodeIfPresent(thawedAt, forKey: .thawedAt)
     }
 }
 
@@ -101,13 +109,16 @@ public struct BoardState: Codable, Equatable, Sendable {
     public var items: [Item]
     public var pending: [Item]
     public var dismissed: [Item]
+    /// Parked indefinitely: no ageing, no expiry, never archived. Stays until
+    /// thawed back to today, completed, or dropped.
+    public var iced: [Item]
 
     public var open: [Item] { items.filter(\.isOpen) }
     public var done: [Item] { items.filter { !$0.isOpen } }
     public var openCount: Int { open.count }
 
     enum CodingKeys: String, CodingKey {
-        case version, date, items, pending, dismissed
+        case version, date, items, pending, dismissed, iced
         case openCount = "open_count"
         case stayDays = "stay_days"
         case skipWeekends = "skip_weekends"
@@ -120,7 +131,8 @@ public struct BoardState: Codable, Equatable, Sendable {
         skipWeekends: Bool = true,
         items: [Item] = [],
         pending: [Item] = [],
-        dismissed: [Item] = []
+        dismissed: [Item] = [],
+        iced: [Item] = []
     ) {
         self.version = version
         self.date = date
@@ -129,6 +141,7 @@ public struct BoardState: Codable, Equatable, Sendable {
         self.items = items
         self.pending = pending
         self.dismissed = dismissed
+        self.iced = iced
     }
 
     public static func clampStayDays(_ n: Int) -> Int {
@@ -148,6 +161,7 @@ public struct BoardState: Codable, Equatable, Sendable {
         items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
         pending = try c.decodeIfPresent([Item].self, forKey: .pending) ?? []
         dismissed = try c.decodeIfPresent([Item].self, forKey: .dismissed) ?? []
+        iced = try c.decodeIfPresent([Item].self, forKey: .iced) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -160,6 +174,7 @@ public struct BoardState: Codable, Equatable, Sendable {
         try c.encode(items, forKey: .items)
         try c.encode(pending, forKey: .pending)
         try c.encode(dismissed, forKey: .dismissed)
+        try c.encode(iced, forKey: .iced)
     }
 }
 
@@ -203,6 +218,7 @@ public enum CloseKind {
 public enum CloseChoice: Equatable {
     case keep
     case drop
+    case ice
 }
 
 public enum BoardDate {

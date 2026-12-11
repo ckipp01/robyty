@@ -33,8 +33,14 @@ pulling code changes.
 - **Drop**: hover an item, click × (optional why).
 - **Edit**: click the text to rename it. Click the dim context line under an
   item to add a subtitle.
-- **Close day**: leftovers that can still stay are kept or dropped; the last
-  eligible day can only drop. **drop rest** clears anything left unchosen.
+- **Ice**: hover an item on today or tomorrow and click ❄ to put it on ice.
+  The **ice** tab holds things you're not looking at now but may come back
+  to: they don't age, never expire, and stay until you drop them. Hover an
+  iced item and click ↑ to bring it back to today with a fresh stay;
+  completing it from ice counts as done today. You can also add straight to
+  the ice tab.
+- **Close day**: leftovers that can still stay are kept, dropped, or iced;
+  the last eligible day can only drop or ice. **drop rest** clears anything left unchosen.
   If you never close, leftovers auto-carry until they hit the stay limit,
   then expire at the next board-day midnight (Europe/Amsterdam).
 - **Overview**: this week vs. last week vs. weekly average of completed
@@ -88,6 +94,7 @@ Live schema:
     }
   ],
   "pending": [],
+  "iced": [],
   "dismissed": [
     {
       "id": "b2c3d4e5",
@@ -108,6 +115,10 @@ Live schema:
   written for convenience but never read back — `nights` is the only source
   of truth on load.
 - `dismissed` is mid-day drops; they join archive `dropped` at close or midnight.
+- `iced` is items on ice: untouched by rollover, close, and expiry, and never
+  archived. Dropping one moves it to `dismissed`.
+- `thawed_at` (optional, on items) marks when an item came back from ice;
+  ageing counts from it instead of `created_at`.
 - `note` is an optional why, on done items and on dismissed/dropped items.
 - `context` is an optional living subtitle on an item. Never overwrite a
   non-empty `context` or invent a `note`/`context` that wasn't given.
