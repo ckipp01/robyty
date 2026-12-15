@@ -585,10 +585,14 @@ private struct ItemRow: View {
                             .foregroundStyle(amber.opacity(0.85))
                     }
                     if editingContext {
-                        TextField("context", text: $contextDraft)
+                        // Vertical axis wraps long text onto new lines instead
+                        // of scrolling past the edge of the row.
+                        TextField("context", text: $contextDraft, axis: .vertical)
                             .textFieldStyle(.plain)
                             .font(.system(size: 11))
                             .foregroundStyle(inkMuted)
+                            .lineLimit(1...)
+                            .fixedSize(horizontal: false, vertical: true)
                             .focused($contextFocused)
                             .onSubmit { commitContext() }
                             .onExitCommand { cancelContext() }
