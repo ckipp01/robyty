@@ -352,7 +352,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let field = findField(in: hosting.view, preferring: ["robyty.why"], placeholders: ["why? (optional)"]) else {
             return
         }
+        // This runs on every relayout, including each keystroke in the note
+        // (the field re-fits the panel as it wraps). Re-focusing a field that
+        // is already being edited selects all its text, so the next keystroke
+        // would replace it. Only focus when it isn't already active.
+        if isEditing(field) { return }
         panel.makeFirstResponder(field)
+    }
+
+    /// True when `field` is the one currently being edited in the panel.
+    /// While an NSTextField is editing, the first responder is the window's
+    /// shared field editor (an NSTextView) whose delegate is the field.
+    private func isEditing(_ field: NSTextField) -> Bool {
+        if panel.firstResponder === field { return true }
+        // The field editor is placed inside the field while it edits.
+        if let view = panel.firstResponder as? NSView, view.isDescendant(of: field) {
+            return true
+        }
+        if let editor = panel.firstResponder as? NSTextView,
+           editor.delegate as? NSTextField === field {
+            return true
+        }
+        return false
     }
 
     private func findField(in view: NSView, preferring ids: [String], placeholders: [String]) -> NSTextField? {
