@@ -594,6 +594,7 @@ private struct ItemRow: View {
                             .lineLimit(1...)
                             .fixedSize(horizontal: false, vertical: true)
                             .focused($contextFocused)
+                            .onChange(of: contextDraft) { _, _ in onLayout() }
                             .onSubmit { commitContext() }
                             .onExitCommand { cancelContext() }
                     } else if let context = item.context, !context.isEmpty {
@@ -652,11 +653,15 @@ private struct ItemRow: View {
                 .font(.system(size: 13.5))
                 .foregroundStyle(inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
-            TextField("why? (optional)", text: $dropNote)
+            // Vertical axis wraps a long note instead of scrolling past the edge.
+            TextField("why? (optional)", text: $dropNote, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(ink)
+                .lineLimit(1...)
+                .fixedSize(horizontal: false, vertical: true)
                 .focused($noteFocused)
+                .onChange(of: dropNote) { _, _ in onLayout() }
                 .accessibilityIdentifier("robyty.why")
                 .onSubmit { confirmCapture() }
                 .onExitCommand { cancelCapture() }
@@ -825,11 +830,15 @@ private struct CloseRow: View {
                 }
             }
             if choice == .drop {
-                TextField("why? (optional)", text: $note)
+                // Vertical axis wraps a long note instead of scrolling past the edge.
+                TextField("why? (optional)", text: $note, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(ink)
+                    .lineLimit(1...)
+                    .fixedSize(horizontal: false, vertical: true)
                     .onAppear { onLayout() }
+                    .onChange(of: note) { _, _ in onLayout() }
             }
         }
         .padding(10)
