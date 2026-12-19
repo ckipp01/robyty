@@ -58,12 +58,12 @@ public final class Store {
 
     public var closeHint: String {
         if state.stayDays <= 1 {
-            return "no keep. leftovers drop the next \(dayUnit). drop can take a why."
+            return "no keep. leftovers drop the next \(dayUnit). drop and ice can take a why."
         }
         if state.stayDays == 2 {
-            return "one extra \(nightUnit). last day drops. drop can take a why."
+            return "one extra \(nightUnit). last day drops. drop and ice can take a why."
         }
-        return "leftovers stay \(state.stayDays) \(dayUnit)s. last day drops. drop can take a why."
+        return "leftovers stay \(state.stayDays) \(dayUnit)s. last day drops. drop and ice can take a why."
     }
 
     public var visibleOpen: [Item] {

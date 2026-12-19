@@ -55,6 +55,16 @@ enum IceTests {
             try T.ok(store.state.items[0].note == nil, "a done note is about completing, not icing")
         }
 
+        T.test("iceCloseHintSaysIceTakesAWhy") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            for days in [1, 2, 5] {
+                store.setStayDays(days)
+                try T.ok(store.closeHint.hasSuffix("drop and ice can take a why."),
+                         "stay \(days): \(store.closeHint)")
+            }
+        }
+
         T.test("iceCloseChoiceKeepsWhy") {
             let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
             let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
