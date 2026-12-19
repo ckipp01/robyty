@@ -5,6 +5,10 @@ items, complete them, close the day. Leftovers carry over for a configurable
 number of days, then expire. Live state is plain JSON on disk so other tools can
 read it directly.
 
+<p align="center">
+  <img src="docs/screenshots/today.png" width="328" alt="The today tab: open items with context and a last-day tag, completed items struck through, and the close day button">
+</p>
+
 ## Requirements
 
 - macOS 14+
@@ -34,21 +38,32 @@ pulling code changes.
 - **Drop**: hover an item, click × (optional why).
 - **Edit**: click the text to rename it. Click the dim context line under an
   item to add a subtitle.
+- **Last day**: an item on its last eligible day is tagged **last day**. It
+  expires at the next board-day midnight unless you complete, drop, or ice it.
+- **Tomorrow**: the **tomorrow** tab holds items for the next board day. Add
+  there to plan ahead; they land on today when the day rolls over.
 - **Ice**: hover an item on today or tomorrow and click ❄ to put it on ice,
-  with an optional why (shown under it on the ice tab). The **ice** tab holds things you're not looking at now but may come back
-  to: they don't age, never expire, and stay until you drop them. Hover an
-  iced item and click ↑ to bring it back to today with a fresh stay (the why
-  is cleared);
-  completing it from ice counts as done today. You can also add straight to
-  the ice tab.
-- **Close day**: leftovers that can still stay are kept, dropped, or iced
-  (drop and ice take an optional why); the last eligible day can only drop or ice. **drop rest** clears anything left unchosen.
-  If you never close, leftovers auto-carry until they hit the stay limit,
-  then expire at the next board-day midnight (Europe/Amsterdam).
+  with an optional why (shown under it on the ice tab). The **ice** tab holds
+  things you're not looking at now but may come back to: they don't age, never
+  expire, and stay until you drop them. Hover an iced item and click ↑ to
+  bring it back to today with a fresh stay (the why is cleared); completing it
+  from ice counts as done today. You can also add straight to the ice tab.
+- **Close day**: click **close day** on today. Leftovers that can still stay
+  are kept, dropped, or iced (drop and ice take an optional why); an item on
+  its last day can only be dropped or iced. **drop rest** drops anything left
+  unchosen, and **keep all** keeps everything that can stay and drops the
+  rest. If you never close, leftovers auto-carry until they hit the stay
+  limit, then expire at the next board-day midnight (Europe/Amsterdam).
 - **Overview**: this week vs. last week vs. weekly average of completed
   items, from the close archives plus anything completed today.
 
+| Close day | Ice | Overview |
+| :-: | :-: | :-: |
+| <img src="docs/screenshots/close-day.png" width="260" alt="Close day: keep, drop or ice each leftover"> | <img src="docs/screenshots/ice.png" width="260" alt="The ice tab, with an iced item's why under it"> | <img src="docs/screenshots/overview.png" width="260" alt="Overview: completed this week, last week and weekly average"> |
+
 ## Settings
+
+Open the **settings** tab in the panel.
 
 | Setting | Default | Notes |
 | :-- | :-- | :-- |
@@ -116,6 +131,8 @@ Live schema:
   `nights >= stay_days - 1`. `carried: true` is that last-day flag for readers,
   written for convenience but never read back — `nights` is the only source
   of truth on load.
+- `pending` is the tomorrow tab: items that move to `items` when the day
+  rolls over.
 - `dismissed` is mid-day drops; they join archive `dropped` at close or midnight.
 - `iced` is items on ice: untouched by rollover, close, and expiry, and never
   archived. Dropping one moves it to `dismissed`.
@@ -135,11 +152,29 @@ Live schema:
 ./scripts/test.sh
 ```
 
-Tests cover `RobytyCore` only, run against temp dirs, and never touch live
+These tests cover `RobytyCore`, run against temp dirs, and never touch live
 data. The suite is a plain SwiftPM executable, not XCTest — Command Line
 Tools can't load Swift Testing here, so `swift test` won't work; use
 `./scripts/test.sh` (or `swift run RobytyTestRunner`). See
 [TESTS.md](TESTS.md) for filtering and coverage details.
+
+```bash
+./scripts/ui-test.sh
+```
+
+Local end-to-end UI tests: they launch a throwaway copy of the app (its own
+bundle id and temp data folder) and drive it with real key events. They need
+Accessibility permission for your terminal and aren't run in CI. Leave the
+mouse and keyboard alone while they run: a stray click steals focus and fails
+the test.
+
+```bash
+./scripts/screenshots.sh
+```
+
+Regenerates the screenshots in `docs/screenshots/` from a sample board, using
+the same throwaway app. Needs Screen Recording permission for your terminal
+as well as Accessibility.
 
 `./scripts/build.sh` does not run the test suite — run tests first, then
 build if you changed `RobytyCore`.

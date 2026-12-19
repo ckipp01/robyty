@@ -8,6 +8,7 @@
 // run in CI. CI only compiles it (via `swift build`).
 //
 // Usage: RobytyUITests <path to .app> [--filter <substring>]
+//        RobytyUITests <path to .app> --screenshots <dir>   (README images; see Screenshots.swift)
 
 import AppKit
 import ApplicationServices
@@ -71,10 +72,13 @@ final class Session {
     let ax: AXUIElement
     let root: URL
 
-    static func launch(appURL: URL) async throws -> Session {
+    /// `seed` can write a starting state.json/archive into the data folder
+    /// before the app launches.
+    static func launch(appURL: URL, seed: (URL) throws -> Void = { _ in }) async throws -> Session {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("robyty-uitest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try seed(root)
 
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
@@ -354,8 +358,13 @@ func run() async -> Int32 {
         filter = args[i + 1]
         args.removeSubrange(i...(i + 1))
     }
+    var screenshotDir: String?
+    if let i = args.firstIndex(of: "--screenshots"), i + 1 < args.count {
+        screenshotDir = args[i + 1]
+        args.removeSubrange(i...(i + 1))
+    }
     guard let appPath = args.first else {
-        print("usage: RobytyUITests <path to .app> [--filter <substring>]")
+        print("usage: RobytyUITests <path to .app> [--filter <substring>] [--screenshots <dir>]")
         return 2
     }
     // Value of kAXTrustedCheckOptionPrompt (a C global Swift 6 won't read).
@@ -370,6 +379,9 @@ func run() async -> Int32 {
     }
 
     let appURL = URL(fileURLWithPath: appPath)
+    if let screenshotDir {
+        return await takeScreenshots(appURL: appURL, into: URL(fileURLWithPath: screenshotDir))
+    }
     let selected = tests.filter { filter == nil || $0.name.contains(filter!) }
     var failed = 0
     for test in selected {
