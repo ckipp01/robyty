@@ -383,8 +383,12 @@ struct BoardView: View {
     /// Hover action that moves an item between the live board and ice.
     private func shiftAction(_ item: Item) -> ItemRow.Shift? {
         switch store.tab {
-        case .today, .tomorrow: .init(symbol: "snowflake", help: "Put on ice", action: { store.freeze(item.id) })
-        case .ice: .init(symbol: "arrow.up", help: "Back to today", action: { store.thaw(item.id) })
+        case .today, .tomorrow:
+            .init(symbol: "snowflake", help: "Put on ice with an optional why", asksWhy: true,
+                  action: { store.freeze(item.id, note: $0) })
+        case .ice:
+            .init(symbol: "arrow.up", help: "Back to today", asksWhy: false,
+                  action: { _ in store.thaw(item.id) })
         case .overview: nil
         }
     }
@@ -610,6 +614,7 @@ private struct ItemRow: View {
     @State private var editing = false
     @State private var editingContext = false
     @State private var capture: Capture?
+    @State private var pendingShift: Shift?
     @State private var draft = ""
     @State private var contextDraft = ""
     @State private var dropNote = ""
@@ -620,12 +625,15 @@ private struct ItemRow: View {
     struct Shift {
         let symbol: String
         let help: String
-        let action: () -> Void
+        /// Open the "why? (optional)" box first, and pass its text to `action`.
+        let asksWhy: Bool
+        let action: (String) -> Void
     }
 
     private enum Capture {
         case complete
         case dismiss
+        case freeze
     }
 
     var body: some View {
@@ -706,17 +714,25 @@ private struct ItemRow: View {
                             .foregroundStyle(inkMuted.opacity(hovered ? 0.7 : 0.4))
                             .onTapGesture { beginContext() }
                     }
-                    if !item.isOpen, let note = item.note, !note.isEmpty {
-                        Text(note)
-                            .font(.system(size: 11))
-                            .foregroundStyle(inkMuted.opacity(0.75))
-                            .fixedSize(horizontal: false, vertical: true)
+                    if let note = item.note, !note.isEmpty {
+                        // Done/dropped items carry their why; an open item
+                        // with a note is iced, and the note is why.
+                        Group {
+                            if item.isOpen {
+                                Text(Image(systemName: "snowflake")) + Text(" " + note)
+                            } else {
+                                Text(note)
+                            }
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(item.isOpen ? frost.opacity(0.8) : inkMuted.opacity(0.75))
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
             if hovered, !editing, !editingContext, item.isOpen, let shift = onShift {
-                Button(action: shift.action) {
+                Button(action: { beginShift(shift) }) {
                     RowGlyph(symbol: shift.symbol, tint: frost)
                 }
                 .buttonStyle(.plain)
@@ -736,6 +752,13 @@ private struct ItemRow: View {
         .padding(.vertical, 5)
         .opacity(item.isOpen ? 1 : 0.7)
         .contentShape(Rectangle())
+        // The ❄/↑ and × buttons only appear on hover. Expose the same actions
+        // to accessibility (VoiceOver, the UI tests) without needing a mouse.
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text(onShift?.help ?? "")) {
+            if item.isOpen, let shift = onShift { beginShift(shift) }
+        }
+        .accessibilityAction(named: Text("Drop with an optional why")) { beginDismiss() }
         .onChange(of: fieldFocused) { _, focused in
             if editing, !focused { commit() }
         }
@@ -768,11 +791,11 @@ private struct ItemRow: View {
                     .focusable(false)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(inkMuted)
-                Button(capture == .dismiss ? "drop" : "done") { confirmCapture() }
+                Button(captureVerb) { confirmCapture() }
                     .buttonStyle(.plain)
                     .focusable(false)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(capture == .dismiss ? rust : amber)
+                    .foregroundStyle(captureTint)
                 Spacer()
             }
         }
@@ -843,6 +866,33 @@ private struct ItemRow: View {
         capture = .complete
     }
 
+    private var captureVerb: String {
+        switch capture {
+        case .dismiss: "drop"
+        case .freeze: "ice"
+        case .complete, nil: "done"
+        }
+    }
+
+    private var captureTint: Color {
+        switch capture {
+        case .dismiss: rust
+        case .freeze: frost
+        case .complete, nil: amber
+        }
+    }
+
+    private func beginShift(_ shift: Shift) {
+        guard shift.asksWhy else {
+            shift.action("")
+            return
+        }
+        pendingShift = shift
+        onEscapeLock(true)
+        dropNote = ""
+        capture = .freeze
+    }
+
     private func beginDismiss() {
         onEscapeLock(true)
         dropNote = ""
@@ -857,12 +907,15 @@ private struct ItemRow: View {
         switch kind {
         case .complete: onComplete(note)
         case .dismiss: onDismiss(note)
+        case .freeze: pendingShift?.action(note)
         case nil: break
         }
+        pendingShift = nil
     }
 
     private func cancelCapture() {
         capture = nil
+        pendingShift = nil
         dropNote = ""
         onEscapeLock(false)
         DispatchQueue.main.async { onLayout() }
@@ -926,7 +979,7 @@ private struct CloseRow: View {
                     Spacer()
                 }
             }
-            if choice == .drop {
+            if choice == .drop || choice == .ice {
                 // Vertical axis wraps a long note instead of scrolling past the edge.
                 TextField("why? (optional)", text: $note, axis: .vertical)
                     .textFieldStyle(.plain)

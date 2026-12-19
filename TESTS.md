@@ -103,6 +103,8 @@ board day — pass `skipWeekends: false` to `Harness.fresh` to test that mode.
   thaw returns to today with a fresh stay (`thawed_at`, so an old item isn't
   re-aged from `created_at`); completing from ice counts as done today;
   `ice` close choice parks even last-day items; missing `iced` key decodes empty
+- Ice why: `freeze(_:note:)` and the `ice` close choice save a trimmed `note` on
+  the iced item (blank stays nil); thaw clears it; completing from ice replaces it
 - Context survives Friday → Monday carry
 - Overview counts Mon–Fri only when skip weekends is on; counts every archived
   day, including Saturday/Sunday, when it is off
@@ -145,6 +147,12 @@ Covered:
   closes and the cursor returns to "add"
 - Shift-Tab goes back to the title, cursor at the end (typing appends)
 - Completion note keeps typed text (regression: #6)
+- ❄ asks for an optional why and saves it on the iced item; Esc cancels and
+  leaves the item on today
+
+Synthetic pointer moves don't trigger SwiftUI hover, so hover-only controls
+(❄/↑, ×) are also exposed as named accessibility actions on the row; drive them
+with `perform(action:)`, not by hovering.
 
 Find boxes by `.accessibilityIdentifier(...)`. Before pressing Return or Tab,
 use `type(_:into:)` so the key can't race the typed text.
