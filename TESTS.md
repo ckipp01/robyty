@@ -114,14 +114,48 @@ board day — pass `skipWeekends: false` to `Harness.fresh` to test that mode.
 - Status item, panel, Dock / Command-Tab activation
 - Hotkey, notifications, LaunchAgent, `Robyty.app` install
 
-Those need a running app. Core tests will not catch them.
+Those need a running app. Core tests will not catch them. Some are covered by
+the local UI tests below.
+
+## UI tests (local only)
+
+```bash
+./scripts/ui-test.sh
+./scripts/ui-test.sh --filter tab
+```
+
+End-to-end checks against a running app, in `Tests/RobytyUITests` (the
+`RobytyUITests` target). The script builds a throwaway `.app` with its own
+bundle id (`….uitest`), launches it once per test against a fresh temp
+`ROBYTY_ROOT`, sends real key events to it, and checks the result through the
+accessibility tree (focused box, box text) and the saved `state.json`. It never
+touches `~/Applications` or the live data dir. Don't use the mouse or keyboard
+while it runs.
+
+Needs Accessibility permission for the terminal that runs it (System Settings
+→ Privacy & Security → Accessibility). CI can't grant that, so CI only compiles
+the driver (`swift build`) and never runs it. Run it yourself after changing
+anything in `Sources/Robyty` that it covers.
+
+Covered:
+
+- Launch puts the cursor in "add"; typing keeps the text; Return adds the item
+- "add" grows when long text wraps
+- Tab from "add" opens the context box; Return saves title + context; the box
+  closes and the cursor returns to "add"
+- Shift-Tab goes back to the title, cursor at the end (typing appends)
+- Completion note keeps typed text (regression: #6)
+
+Find boxes by `.accessibilityIdentifier(...)`. Before pressing Return or Tab,
+use `type(_:into:)` so the key can't race the typed text.
 
 ## Layout
 
 ```
 robyty/
-  Package.swift        RobytyCore + Robyty + RobytyTestRunner
+  Package.swift        RobytyCore + Robyty + RobytyTestRunner + RobytyUITests
   Sources/RobytyCore/  Models, Store, Log
   Sources/Robyty/      AppKit / SwiftUI
   Tests/RobytyTests/   runner (not XCTest)
+  Tests/RobytyUITests/ local UI test driver (scripts/ui-test.sh)
 ```
