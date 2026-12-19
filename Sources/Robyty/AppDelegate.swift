@@ -29,11 +29,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var rootWatcher: DispatchSourceFileSystemObject?
     private var rootWatchFD: Int32 = -1
     private var reloadWorkItem: DispatchWorkItem?
+    /// Set briefly while the activation policy changes. Leaving `.regular`
+    /// can deactivate the app, which would otherwise hide the panel the
+    /// user is toggling from.
+    private var switchingDockPolicy = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
-
         store = Store()
+        // Info.plist has LSUIElement, so we launch menu-bar only (no Dock
+        // flash). Opt back into a Dock icon if Settings asks for one.
+        if store.showInDock {
+            NSApp.setActivationPolicy(.regular)
+        }
+        store.onDockChange = { [weak self] in self?.applyDockPolicy() }
         store.onChange = { [weak self] in
             self?.refreshIcon()
             self?.resizePanel()
@@ -176,8 +184,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 Log.app.debug("resignActive skipped, still active")
                 return
             }
+            if self.switchingDockPolicy {
+                Log.app.debug("resignActive skipped, switching dock policy")
+                return
+            }
             Log.app.info("resignActive → hide")
             self.hidePanel()
+        }
+    }
+
+    private func applyDockPolicy() {
+        let policy: NSApplication.ActivationPolicy = store.showInDock ? .regular : .accessory
+        Log.app.info("dock policy → \(self.store.showInDock ? "regular" : "accessory", privacy: .public)")
+        switchingDockPolicy = true
+        NSApp.setActivationPolicy(policy)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            self.stealKeyAndFocusDraft()
+            self.switchingDockPolicy = false
         }
     }
 

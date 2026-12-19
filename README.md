@@ -26,12 +26,17 @@ cd robyty
 
 Builds `Robyty.app`, installs it to `~/Applications`, and registers a login
 LaunchAgent using the bundle identifier from `Info.plist`. Re-run after
-pulling code changes.
+pulling code changes. If Robyty is already running, quit it first (right-click the
+menu-bar ring → Quit): `build.sh` only brings a running copy to the front, so
+the new build won't load until the app relaunches.
 
 ## Use
 
-- **Open**: Dock icon, the menu-bar ring, Command-Tab, or Control-Option-D.
-  Click away or press Escape to hide it.
+- **Open**: the menu-bar ring or Control-Option-D (from any app). The panel
+  opens with the cursor in "add", so Control-Option-D, type, Return adds an
+  item without leaving what you're doing. Click away or press Escape to hide
+  it. Robyty has no Dock icon by default; turn on **Show in Dock** in
+  Settings to also open it from the Dock or Command-Tab.
 - **Add**: type, Return. To give it context at the same time, press Tab
   after the title, type the context, then Return (Shift-Tab goes back).
 - **Complete**: click an item's ring (optional why). Click again to reopen.
@@ -69,6 +74,7 @@ Open the **settings** tab in the panel.
 | :-- | :-- | :-- |
 | Stay length | 5 days | Range 1–10. How long a leftover survives before it drops. |
 | Skip weekends | off | Off: every day, including Saturday/Sunday, is a board day. On: weekends aren't board days — a Friday leftover carries to Monday instead of Saturday. |
+| Show in Dock | off | Off: menu bar only, like other menu-bar utilities, and not in Command-Tab. On: also shows a Dock icon and appears in Command-Tab. Stored per Mac (UserDefaults), not in `state.json`. |
 | Board folder | `~/Library/Application Support/Robyty` | Where `state.json` and `archive/` live. Enter a path and Robyty moves the live board and archive there, and remembers the choice for future launches. |
 
 ## Data

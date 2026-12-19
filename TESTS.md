@@ -106,6 +106,8 @@ board day — pass `skipWeekends: false` to `Harness.fresh` to test that mode.
 - Ice why: `freeze(_:note:)` and the `ice` close choice save a trimmed `note` on
   the iced item (blank stays nil); thaw clears it; completing from ice replaces it
 - Close-day hint says drop and ice both take a why, at every stay length
+- Show in Dock: off by default, `setShowInDock` persists to the given
+  `UserDefaults` and fires `onDockChange` only on a real change
 - Context survives Friday → Monday carry
 - Overview counts Mon–Fri only when skip weekends is on; counts every archived
   day, including Saturday/Sunday, when it is off

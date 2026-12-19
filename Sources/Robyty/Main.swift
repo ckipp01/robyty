@@ -7,7 +7,6 @@ enum RobytyMain {
         let delegate = AppDelegate()
         AppDelegate.retained = delegate
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
         app.run()
     }
 }

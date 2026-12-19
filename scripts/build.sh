@@ -76,4 +76,4 @@ launchctl bootstrap "gui/$(id -u)" "${PLIST_DEST}"
 
 echo "→ Launching"
 open -a "${APP_DIR}"
-echo "Робити installed. Dock icon, menu-bar ring, hotkey ⌃⌥D."
+echo "Робити installed. Menu-bar ring, hotkey ⌃⌥D."
