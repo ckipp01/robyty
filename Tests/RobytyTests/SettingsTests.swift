@@ -37,6 +37,34 @@ enum SettingsTests {
             try T.ok(reopened.skipWeekends)
         }
 
+        T.test("showInDockDefaultsOffAndPersists") {
+            let clock = TestClock(Fixtures.noon(Fixtures.monday))
+            let root = try Harness.makeRoot()
+            let suite = "robyty-test-\(UUID().uuidString)"
+            guard let defaults = UserDefaults(suiteName: suite) else {
+                try T.ok(false, "could not make defaults suite")
+                return
+            }
+            defer { defaults.removePersistentDomain(forName: suite) }
+
+            let store = Store(root: root, now: { clock.date }, defaults: defaults)
+            try T.ok(!store.showInDock)
+
+            var fired = 0
+            store.onDockChange = { fired += 1 }
+            store.setShowInDock(true)
+            try T.ok(store.showInDock)
+            try T.eq(fired, 1)
+            store.setShowInDock(true)
+            try T.eq(fired, 1)
+
+            let reopened = Store(root: root, now: { clock.date }, defaults: defaults)
+            try T.ok(reopened.showInDock)
+            reopened.setShowInDock(false)
+            let again = Store(root: root, now: { clock.date }, defaults: defaults)
+            try T.ok(!again.showInDock)
+        }
+
         T.test("setStayDaysClampsAndPersists") {
             let clock = TestClock(Fixtures.noon(Fixtures.monday))
             let (store, root) = try Harness.fresh(clock: clock)

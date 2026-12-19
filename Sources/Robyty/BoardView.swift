@@ -271,7 +271,11 @@ struct BoardView: View {
     /// editor has taken focus.
     private func placeCursorAtEnd() {
         DispatchQueue.main.async {
-            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            // Menu-bar (accessory) apps don't always report the panel as
+            // NSApp.keyWindow here, so look for the field editor in any of
+            // our windows.
+            let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
+            guard let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first else { return }
             let end = (editor.string as NSString).length
             editor.setSelectedRange(NSRange(location: end, length: 0))
         }
@@ -550,6 +554,35 @@ struct BoardView: View {
                     isOn: Binding(
                         get: { store.skipWeekends },
                         set: { store.setSkipWeekends($0) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .focusable(false)
+            }
+
+            Rectangle()
+                .fill(paper2)
+                .frame(height: 1)
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("show in dock")
+                        .font(.system(size: 13))
+                        .foregroundStyle(ink)
+                    Text(store.showInDock
+                        ? "on. dock icon and command-tab, plus the menu bar."
+                        : "off. menu bar and control-option-d only.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { store.showInDock },
+                        set: { store.setShowInDock($0) }
                     )
                 )
                 .toggleStyle(.switch)

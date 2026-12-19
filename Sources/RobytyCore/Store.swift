@@ -28,6 +28,13 @@ public final class Store {
     /// Fired when `setRoot` moves the board, so the app shell can re-point
     /// its file watcher at the new folder.
     public var onRootChange: (() -> Void)?
+    /// Fired when `setShowInDock` changes the value, so the app shell can
+    /// switch its activation policy.
+    public var onDockChange: (() -> Void)?
+    /// Show a Dock icon (and appear in Command-Tab). Off by default: Robyty
+    /// lives in the menu bar. A per-Mac app preference, kept in UserDefaults
+    /// rather than the board's `state.json`.
+    public private(set) var showInDock: Bool
 
     public var openItems: [Item] { state.open }
     public var doneItems: [Item] { state.done }
@@ -177,6 +184,13 @@ public final class Store {
         relayout()
     }
 
+    public func setShowInDock(_ value: Bool) {
+        guard value != showInDock else { return }
+        showInDock = value
+        defaults.set(value, forKey: Store.showInDockKey)
+        onDockChange?()
+    }
+
     private var liveURL: URL
     private var archiveDir: URL
     private let decoder: JSONDecoder
@@ -187,6 +201,7 @@ public final class Store {
     public init(root: URL? = nil, now: @escaping () -> Date = { Date() }, defaults: UserDefaults = .standard) {
         self.now = now
         self.defaults = defaults
+        showInDock = defaults.bool(forKey: Store.showInDockKey)
         let resolved = root ?? Store.defaultRoot(defaults: defaults)
         liveURL = resolved.appendingPathComponent("state.json")
         archiveDir = resolved.appendingPathComponent("archive")
@@ -741,6 +756,7 @@ public final class Store {
     }
 
     static let rootOverrideKey = "RobytyRootOverride"
+    public static let showInDockKey = "RobytyShowInDock"
 
     public static func defaultRoot(defaults: UserDefaults = .standard) -> URL {
         if let env = ProcessInfo.processInfo.environment["ROBYTY_ROOT"], !env.isEmpty {
