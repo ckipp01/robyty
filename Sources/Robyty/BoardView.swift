@@ -211,10 +211,15 @@ struct BoardView: View {
             Text("▸")
                 .font(.system(size: 12, weight: .regular, design: .monospaced))
                 .foregroundStyle(amber)
-            TextField("add", text: $store.draft)
+            // Vertical axis wraps long text instead of scrolling past the edge;
+            // re-fit the panel as it grows so the new line stays visible.
+            TextField("add", text: $store.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .foregroundStyle(ink)
+                .lineLimit(1...)
+                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: store.draft) { _, _ in store.relayout() }
                 .focused($inputFocused)
                 .accessibilityIdentifier("robyty.add")
                 .onSubmit {
@@ -474,10 +479,13 @@ struct BoardView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
-                TextField("path", text: $rootDraft)
+                TextField("path", text: $rootDraft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(ink)
+                    .lineLimit(1...)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: rootDraft) { _, _ in store.relayout() }
                     .padding(8)
                     .background(paper2)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -563,10 +571,13 @@ private struct ItemRow: View {
             .help(item.isOpen ? "Complete with an optional why" : "Reopen")
 
             if editing {
-                TextField("", text: $draft)
+                TextField("", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13.5))
                     .foregroundStyle(ink)
+                    .lineLimit(1...)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: draft) { _, _ in onLayout() }
                     .focused($fieldFocused)
                     .onSubmit { commit() }
                     .onExitCommand { cancel() }
