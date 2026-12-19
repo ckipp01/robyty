@@ -75,6 +75,8 @@ board day — pass `skipWeekends: false` to `Harness.fresh` to test that mode.
   missing `nights` defaults to 0 — `carried` is write-only (derived from
   `nights` + `stay_days` for readers) and never read back, no legacy migration
 - Add, complete (optional note), reopen (clears note), dismiss, rename, context
+- Add with context (`draftContext`): saved trimmed, blank stays nil, both drafts
+  clear on add; a context-only draft adds nothing and keeps the context
 - Tomorrow tab writes `pending`; Friday tomorrow header is Monday (skip weekends on)
 - Skip-close Friday leftover survives Sat/Sun, auto-carries Monday (`nights` +1)
   when skip weekends is on; counts Saturday as a night when it is off

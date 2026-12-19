@@ -14,6 +14,8 @@ public enum BoardTab {
 public final class Store {
     public private(set) var state: BoardState
     public var draft: String = ""
+    /// Optional context typed alongside `draft`; saved with the new item.
+    public var draftContext: String = ""
     public var isClosing = false
     public var tab: BoardTab = .today
     public var choices: [String: CloseChoice] = [:]
@@ -219,8 +221,12 @@ public final class Store {
         choices = [:]
         dropNotes = [:]
         escapeLocked = false
-        state[keyPath: listKey].append(.make(text, now: now()))
+        var item = Item.make(text, now: now())
+        let context = draftContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.context = context.isEmpty ? nil : context
+        state[keyPath: listKey].append(item)
         draft = ""
+        draftContext = ""
         persist()
     }
 

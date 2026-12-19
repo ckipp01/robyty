@@ -28,7 +28,8 @@ pulling code changes.
 
 - **Open**: Dock icon, the menu-bar ring, Command-Tab, or Control-Option-D.
   Click away or press Escape to hide it.
-- **Add**: type, Return.
+- **Add**: type, Return. To give it context at the same time, press Tab
+  after the title, type the context, then Return (Shift-Tab goes back).
 - **Complete**: click an item's ring (optional why). Click again to reopen.
 - **Drop**: hover an item, click × (optional why).
 - **Edit**: click the text to rename it. Click the dim context line under an
