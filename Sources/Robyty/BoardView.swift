@@ -26,9 +26,21 @@ private extension Color {
     }
 }
 
+/// Which new-item box has the cursor. Set by BoardView, read by the app's
+/// key monitor to route Tab / Shift-Tab between "add" and its context box.
+enum DraftField { case none, title, context }
+
+@MainActor
+enum DraftFocus {
+    static var current: DraftField = .none
+}
+
 struct BoardView: View {
     @Bindable var store: Store
     @FocusState private var inputFocused: Bool
+    @FocusState private var draftContextFocused: Bool
+    /// Whether the context box under "add" is open (Tab opens it).
+    @State private var showDraftContext = false
     @State private var hoveredID: String?
     @State private var rootDraft: String = ""
 
@@ -81,6 +93,30 @@ struct BoardView: View {
             }
         }
         .onAppear { rootDraft = store.rootPath }
+        .onReceive(NotificationCenter.default.publisher(for: .robytyDraftTab)) { _ in
+            showDraftContext = true
+            DispatchQueue.main.async {
+                draftContextFocused = true
+                placeCursorAtEnd()
+            }
+            store.relayout()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .robytyDraftBackTab)) { _ in
+            draftContextFocused = false
+            DispatchQueue.main.async {
+                inputFocused = true
+                placeCursorAtEnd()
+            }
+        }
+        .onChange(of: inputFocused) { _, _ in updateDraftFocus() }
+        .onChange(of: draftContextFocused) { _, focused in
+            updateDraftFocus()
+            // Leaving an empty context box closes it again.
+            if !focused, store.draftContext.isEmpty, showDraftContext {
+                showDraftContext = false
+                store.relayout()
+            }
+        }
         .preferredColorScheme(.dark)
     }
 
@@ -207,6 +243,54 @@ struct BoardView: View {
     }
 
     private var inputRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            addRow
+            if showDraftContext || !store.draftContext.isEmpty {
+                // Tab from "add" lands here; Return saves the title and this
+                // context together. Shift-Tab goes back to the title.
+                TextField("context", text: $store.draftContext, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(inkMuted)
+                    .lineLimit(1...)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .focused($draftContextFocused)
+                    .accessibilityIdentifier("robyty.addContext")
+                    .onChange(of: store.draftContext) { _, _ in store.relayout() }
+                    .onSubmit { submitDraft() }
+                    .padding(.leading, 20)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    /// Focusing a text field selects all its text, so the next keystroke
+    /// would replace it. After moving between "add" and its context box, put
+    /// the cursor at the end instead. Runs a tick later, once the field
+    /// editor has taken focus.
+    private func placeCursorAtEnd() {
+        DispatchQueue.main.async {
+            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            let end = (editor.string as NSString).length
+            editor.setSelectedRange(NSRange(location: end, length: 0))
+        }
+    }
+
+    private func updateDraftFocus() {
+        DraftFocus.current = inputFocused ? .title : draftContextFocused ? .context : .none
+    }
+
+    private func submitDraft() {
+        let hadTitle = !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        store.addDraft()
+        if hadTitle { showDraftContext = false }
+        draftContextFocused = false
+        DispatchQueue.main.async { inputFocused = true }
+        store.relayout()
+    }
+
+    private var addRow: some View {
         HStack(spacing: 8) {
             Text("▸")
                 .font(.system(size: 12, weight: .regular, design: .monospaced))
@@ -222,13 +306,15 @@ struct BoardView: View {
                 .onChange(of: store.draft) { _, _ in store.relayout() }
                 .focused($inputFocused)
                 .accessibilityIdentifier("robyty.add")
-                .onSubmit {
-                    store.addDraft()
-                    inputFocused = true
-                }
+                .onSubmit { submitDraft() }
+            if !showDraftContext, store.draftContext.isEmpty, !store.draft.isEmpty {
+                Text("⇥ context")
+                    .font(.system(size: 10))
+                    .foregroundStyle(inkMuted.opacity(0.5))
+                    .fixedSize()
+                    .help("Press Tab to add context to this item")
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
     }
 
     private var emptyHint: some View {

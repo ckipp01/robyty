@@ -29,8 +29,11 @@
 
 - `Sources/RobytyCore` — all real logic (`Models.swift`, `Store.swift`). This
   is what's testable and what almost every change should touch.
-- `Sources/Robyty` — AppKit/SwiftUI shell. Not covered by the test suite;
-  changes here need manual verification (run the app, don't just assume).
+- `Sources/Robyty` — AppKit/SwiftUI shell. Not covered by `./scripts/test.sh`.
+  For focus, keyboard, or text-box changes, add or update a case in
+  `Tests/RobytyUITests` and run `./scripts/ui-test.sh` (local only, needs
+  Accessibility permission; see `TESTS.md`). Anything it can't reach still
+  needs manual verification (run the app, don't just assume).
 - `Tests/RobytyTests` — the SwiftPM test runner. `Harness.swift` has the
   fixtures/helpers (`Harness.fresh`, `Harness.writeLive`, `TestClock`,
   `Fixtures` dates) — reuse them instead of hand-rolling setup.

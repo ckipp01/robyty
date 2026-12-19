@@ -14,6 +14,12 @@ let package = Package(
             name: "RobytyTestRunner",
             dependencies: ["RobytyCore"],
             path: "Tests/RobytyTests"
+        ),
+        // Local-only end-to-end UI tests (scripts/ui-test.sh). Needs
+        // Accessibility permission, so CI only compiles it.
+        .executableTarget(
+            name: "RobytyUITests",
+            path: "Tests/RobytyUITests"
         )
     ]
 )

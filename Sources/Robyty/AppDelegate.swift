@@ -6,6 +6,10 @@ import UserNotifications
 
 extension Notification.Name {
     static let robytyBecameKey = Notification.Name("robytyBecameKey")
+    /// Tab in the "add" box: open and focus the new item's context box.
+    static let robytyDraftTab = Notification.Name("robytyDraftTab")
+    /// Shift-Tab in the new item's context box: go back to "add".
+    static let robytyDraftBackTab = Notification.Name("robytyDraftBackTab")
 }
 
 @MainActor
@@ -454,6 +458,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func startKeyMonitor() {
         stopKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Tab / Shift-Tab between "add" and its context box. Caught here
+            // because the text field would otherwise consume the key itself.
+            // BoardView reports which box has focus: SwiftUI's accessibility
+            // identifiers aren't on the underlying NSTextField, so the field
+            // can't be looked up by id from AppKit.
+            if event.keyCode == 48, let self {
+                let shift = event.modifierFlags.contains(.shift)
+                if !shift, DraftFocus.current == .title {
+                    NotificationCenter.default.post(name: .robytyDraftTab, object: nil)
+                    return nil
+                }
+                if shift, DraftFocus.current == .context {
+                    NotificationCenter.default.post(name: .robytyDraftBackTab, object: nil)
+                    return nil
+                }
+                return event
+            }
             if event.keyCode == 53 {
                 if self?.store.escapeLocked == true || self?.store.isClosing == true {
                     return event
@@ -570,3 +591,4 @@ private final class BoardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
+

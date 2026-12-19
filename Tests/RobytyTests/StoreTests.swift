@@ -43,6 +43,39 @@ enum StoreTests {
             try T.ok(store.state.items[0].doneAt != nil)
         }
 
+        T.test("addDraftWithContextSetsContextAndClearsBoth") {
+            let clock = TestClock(Fixtures.noon(Fixtures.friday))
+            let (store, _) = try Harness.fresh(clock: clock)
+            store.draft = "Call the bank"
+            store.draftContext = "  ask about the fee  "
+            store.addDraft()
+            try T.eq(store.state.items.count, 1)
+            try T.eq(store.state.items[0].text, "Call the bank")
+            try T.eq(store.state.items[0].context, "ask about the fee")
+            try T.eq(store.draft, "")
+            try T.eq(store.draftContext, "")
+        }
+
+        T.test("addDraftBlankContextLeavesContextNil") {
+            let clock = TestClock(Fixtures.noon(Fixtures.friday))
+            let (store, _) = try Harness.fresh(clock: clock)
+            store.draft = "tiny"
+            store.draftContext = "   "
+            store.addDraft()
+            try T.ok(store.state.items[0].context == nil)
+            try T.eq(store.draftContext, "")
+        }
+
+        T.test("addDraftWithoutTitleKeepsContextDraft") {
+            let clock = TestClock(Fixtures.noon(Fixtures.friday))
+            let (store, _) = try Harness.fresh(clock: clock)
+            store.draft = "  "
+            store.draftContext = "half-typed context"
+            store.addDraft()
+            try T.ok(store.state.items.isEmpty)
+            try T.eq(store.draftContext, "half-typed context")
+        }
+
         T.test("setContextAndRename") {
             let clock = TestClock(Fixtures.noon(Fixtures.friday))
             let (store, _) = try Harness.fresh(clock: clock)
