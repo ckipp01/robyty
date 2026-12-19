@@ -17,6 +17,56 @@ enum IceTests {
             try T.ok(store.state.iced[0].isOpen)
         }
 
+        T.test("iceFreezeWithNoteKeepsWhyOnIcedItem") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            let id = Harness.add(store, "redo the garden")
+            store.freeze(id, note: "  waiting for spring  ")
+            try T.eq(store.state.iced[0].note, "waiting for spring")
+            try T.ok(store.state.iced[0].isOpen)
+        }
+
+        T.test("iceFreezeBlankNoteLeavesNoteNil") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            let id = Harness.add(store, "later")
+            store.freeze(id, note: "   ")
+            try T.ok(store.state.iced[0].note == nil)
+        }
+
+        T.test("iceThawClearsIceNote") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            let id = Harness.add(store, "redo the garden")
+            store.freeze(id, note: "waiting for spring")
+            store.showIce()
+            store.thaw(id)
+            try T.eq(store.state.items.map(\.id), [id])
+            try T.ok(store.state.items[0].note == nil, "the ice why doesn't follow it back")
+        }
+
+        T.test("iceCompleteReplacesIceNote") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            let id = Harness.add(store, "redo the garden")
+            store.freeze(id, note: "waiting for spring")
+            store.showIce()
+            store.complete(id)
+            try T.ok(store.state.items[0].note == nil, "a done note is about completing, not icing")
+        }
+
+        T.test("iceCloseChoiceKeepsWhy") {
+            let clock = TestClock(Fixtures.noon(Fixtures.tuesday))
+            let (store, _) = try Harness.fresh(clock: clock, skipWeekends: false)
+            let id = Harness.add(store, "big refactor")
+            store.beginClose()
+            store.choose(id: id, .ice)
+            store.dropNotes[id] = " after the release "
+            store.finishClose()
+            try T.eq(store.state.iced.map(\.id), [id])
+            try T.eq(store.state.iced[0].note, "after the release")
+        }
+
         T.test("iceItemsNeverAgeOrExpire") {
             let root = try Harness.makeRoot()
             let old = Harness.lastDay("parked idea", now: Fixtures.noon(Fixtures.thursday), stayDays: 2)

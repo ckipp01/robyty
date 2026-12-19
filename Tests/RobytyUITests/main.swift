@@ -120,6 +120,27 @@ final class Session {
         return attribute(el, kAXValueAttribute) as? String
     }
 
+    /// Performs a named accessibility action (SwiftUI `.accessibilityAction(named:)`)
+    /// on whichever element offers it. Used for hover-only controls, since
+    /// synthetic pointer moves don't trigger SwiftUI hover.
+    func perform(action name: String) throws {
+        var found: (AXUIElement, String)?
+        _ = findElement(in: ax) { el in
+            var names: CFArray?
+            guard AXUIElementCopyActionNames(el, &names) == .success,
+                  let list = names as? [String] else { return false }
+            if let match = list.first(where: { $0 == name || $0.contains("Name:\(name)\n") || $0.hasPrefix("Name:\(name)") }) {
+                found = (el, match)
+                return true
+            }
+            return false
+        }
+        guard let (el, raw) = found else { throw UIFailure("no accessibility action \"\(name)\"") }
+        guard AXUIElementPerformAction(el, raw as CFString) == .success else {
+            throw UIFailure("could not perform \"\(name)\"")
+        }
+    }
+
     func press(help: String) throws {
         guard let el = element(help: help) else { throw UIFailure("no control with help \"\(help)\"") }
         guard AXUIElementPerformAction(el, kAXPressAction as CFString) == .success else {
@@ -178,13 +199,16 @@ final class Session {
     // Saved state
 
     /// Items in the saved state.json's `items` list, as raw JSON objects.
-    func savedItems() -> [[String: Any]] {
+    func savedItems() -> [[String: Any]] { savedList("items") }
+
+    /// A list (`items`, `iced`, `dismissed`, …) from the saved state.json.
+    func savedList(_ key: String) -> [[String: Any]] {
         let url = root.appendingPathComponent("state.json")
         guard let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let items = json["items"] as? [[String: Any]]
+              let list = json[key] as? [[String: Any]]
         else { return [] }
-        return items
+        return list
     }
 
     // Waiting and asserting
@@ -279,6 +303,33 @@ let tests: [UITest] = [
         try expectEqual(s.value(id: "robyty.add"), "Call the bank", "title kept after Shift-Tab")
         // Typing after Shift-Tab appends rather than replacing the title.
         try await s.type("!", into: "robyty.add", expecting: "Call the bank!")
+    },
+
+    UITest(name: "iceAsksWhyAndSavesIt") { s in
+        try await s.expectFocus("robyty.add", "on launch")
+        try await s.type("Redo the garden", into: "robyty.add")
+        await s.key(Key.returnKey)
+        try await s.waitFor("item saved") { s.savedItems().count == 1 }
+        try s.perform(action: "Put on ice with an optional why")
+        try await s.expectFocus("robyty.why", "after clicking ❄")
+        try await s.type("waiting for spring", into: "robyty.why")
+        await s.key(Key.returnKey)
+        try await s.waitFor("item iced") { s.savedList("iced").count == 1 }
+        try expectEqual(s.savedItems().count, 0, "today is empty")
+        try expectEqual(s.savedList("iced")[0]["note"] as? String, "waiting for spring", "saved ice why")
+    },
+
+    UITest(name: "iceEscapeCancelsAndKeepsItem") { s in
+        try await s.expectFocus("robyty.add", "on launch")
+        try await s.type("Maybe later", into: "robyty.add")
+        await s.key(Key.returnKey)
+        try await s.waitFor("item saved") { s.savedItems().count == 1 }
+        try s.perform(action: "Put on ice with an optional why")
+        try await s.expectFocus("robyty.why", "after clicking ❄")
+        await s.key(Key.escape)
+        try await s.waitFor("why box closed") { s.element(id: "robyty.why") == nil }
+        try expectEqual(s.savedItems().count, 1, "item still on today")
+        try expectEqual(s.savedList("iced").count, 0, "nothing iced")
     },
 
     // Regression for #6: each keystroke re-focused the note and selected it.

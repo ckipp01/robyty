@@ -291,14 +291,15 @@ public final class Store {
     }
 
     /// Moves an item from the current tab (today or tomorrow) onto ice. It
-    /// stops ageing and never expires until it's thawed or dropped.
-    public func freeze(_ id: String) {
+    /// stops ageing and never expires until it's thawed or dropped. `note` is
+    /// an optional why, kept on the iced item until it leaves ice.
+    public func freeze(_ id: String, note: String = "") {
         guard tab == .today || tab == .tomorrow else { return }
         let key = listKey
         guard let i = state[keyPath: key].firstIndex(where: { $0.id == id }) else { return }
         guard state[keyPath: key][i].isOpen else { return }
         let item = state[keyPath: key].remove(at: i)
-        state.iced.append(iced(item))
+        state.iced.append(iced(item, note: note))
         choices[id] = nil
         dropNotes[id] = nil
         if tab == .today, isClosing, openItems.isEmpty {
@@ -315,16 +316,18 @@ public final class Store {
         let keepTab = tab
         var item = state.iced.remove(at: i)
         item.nights = 0
+        item.note = nil // the ice why doesn't follow it back
         item.thawedAt = now()
         state.items.append(item)
         tab = keepTab
         persist()
     }
 
-    private func iced(_ item: Item) -> Item {
+    private func iced(_ item: Item, note: String?) -> Item {
         var copy = item
         copy.doneAt = nil
-        copy.note = nil
+        let why = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        copy.note = why.isEmpty ? nil : why
         copy.nights = 0
         return copy
     }
@@ -489,7 +492,7 @@ public final class Store {
         for item in state.open {
             switch choices[item.id] ?? .drop {
             case .ice:
-                iced.append(self.iced(item))
+                iced.append(self.iced(item, note: dropNotes[item.id]))
             case .keep:
                 var next = item
                 next.doneAt = nil
