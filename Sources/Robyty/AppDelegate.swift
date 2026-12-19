@@ -463,7 +463,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // BoardView reports which box has focus: SwiftUI's accessibility
             // identifiers aren't on the underlying NSTextField, so the field
             // can't be looked up by id from AppKit.
-            if event.keyCode == 48, let self {
+            if event.keyCode == 48 {
                 let shift = event.modifierFlags.contains(.shift)
                 if !shift, DraftFocus.current == .title {
                     NotificationCenter.default.post(name: .robytyDraftTab, object: nil)
